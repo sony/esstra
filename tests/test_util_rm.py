@@ -194,3 +194,22 @@ def test_remove_with_ignore_errors(setup_test_files):
     stdout, stderr, return_code = run_command(cmd)
     assert return_code == 0 and 'failed to remove metadata' and 'errors ignored.' in stderr
 
+
+@pytest.mark.parametrize('command', ['rm', 'shrink'])
+def test_backup_file_is_skipped(setup_test_files, tmp_path, command):
+    '''Verify that a backup file is left alone
+
+    Command:
+        $ python3 esstra.py rm binary.bak
+        $ python3 esstra.py shrink binary.bak
+
+    Expected Behavior:
+        'skip backup file' message displayed and the backup is unchanged.
+    '''
+    backup = tmp_path / 'binary.bak'
+    shutil.copy(setup_test_files['with_metadata'], backup)
+    before = backup.read_bytes()
+    stdout, stderr, return_code = run_command(f'{ESSTRA_UTIL} {command} {backup}')
+    assert return_code == 0
+    assert 'skip backup file' in stderr
+    assert backup.read_bytes() == before
