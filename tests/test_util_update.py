@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright 2024-2026 Sony Group Corporation
+# SPDX-License-Identifier: MIT
+
 import pytest
 from conftest import run_command
 import yaml
