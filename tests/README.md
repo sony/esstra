@@ -1,4 +1,4 @@
-# Functional tests for ESSTRA Core and ESSTRA Utility
+# Functional tests for ESSTRA Core, ESSTRA Link, and ESSTRA Utility
 
 ## Installation
 
@@ -114,6 +114,14 @@ The following test cases are included for Esstra Core:
 1. All files used, and no others, recorded with correct SHA1 checksums
 1. MD5 and SHA256 checksums added by the `checksum` option
 1. Directories replaced by the `file-prefix-map` option
+
+### Esstra Link
+
+The following test cases are included for Esstra Link:
+
+1. Metadata merged into a single document without losing any file
+1. Directories replaced by the `file-prefix-map` option
+1. Error message displayed when ESSTRA Utility fails
 
 ### Esstra Utility
 
