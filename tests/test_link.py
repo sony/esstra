@@ -1,9 +1,11 @@
 # SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
 # SPDX-License-Identifier: MIT
 
+import hashlib
 import os
 
 import pytest
+import yaml
 
 from conftest import list_files, read_metadata, run_command
 
@@ -96,3 +98,78 @@ def test_link_reports_utility_failure(source_tree, get_esstra_so_link_paths,
         f'cd {source_tree} && '
         + link_command(get_esstra_so_link_paths, 'app'))
     assert 'ESSTRA Utility failed' in stderr
+
+
+@pytest.mark.link_test(serial='04')
+def test_link_metadata_format(source_tree, get_esstra_so_link_paths,
+                              tmp_path):
+    '''Test to verify the format of the merged metadata
+
+    Test Steps:
+        1) Build a shared library with ESSTRA Link
+        2) Compare the metadata with the expected text
+
+    Expected Behaviour:
+        The names, order, and nesting of the fields are those of the data
+        format version written in the metadata
+    '''
+    core, link = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && '
+                f'gcc -nostdinc -fplugin={core} -Wl,-plugin={link} '
+                '-shared -fPIC helper.c -o helper.so',
+                step_name="Building", fail_on_error=True)
+
+    document, = read_metadata(source_tree / 'helper.so', tmp_path)
+    version = document['Headers']['ToolVersion']
+    source = (source_tree / 'helper.c').read_bytes()
+    header = (source_tree / 'inc/util.h').read_bytes()
+    assert yaml.safe_dump(document, sort_keys=False) == f'''\
+Headers:
+  ToolName: ESSTRA Core
+  ToolVersion: {version}
+  DataFormatVersion: 0.2.0
+  InputFileNames:
+  - helper.c
+  BinaryFile: {source_tree}/helper.so
+SourceFiles:
+- Directory: {source_tree}
+  Files:
+  - File: helper.c
+    SHA1: {hashlib.sha1(source).hexdigest()}
+- Directory: {source_tree}/inc
+  Files:
+  - File: util.h
+    SHA1: {hashlib.sha1(header).hexdigest()}
+'''
+
+
+@pytest.mark.link_test(serial='05')
+def test_link_reproducible(source_tree, get_esstra_so_link_paths):
+    '''Test to verify that building twice gives the same binaries
+
+    Test Steps:
+        1) Build several programs one by one with ESSTRA Core and ESSTRA Link
+        2) Build them again in the same directory, in parallel
+        3) Compare the binaries
+
+    Expected Behaviour:
+        Each binary is identical in the two builds
+    '''
+    core, link = get_esstra_so_link_paths
+    names = [f'app{number}' for number in range(8)]
+    (source_tree / 'Makefile').write_text(
+        f'all: {" ".join(names)}\n'
+        f'{" ".join(names)}: main.o helper.o\n'
+        f'\tgcc -Wl,-plugin={link} $^ -o $@\n'
+        '%.o: %.c\n'
+        f'\tgcc -fplugin={core} -c $< -o $@\n')
+
+    builds = []
+    for jobs in (1, len(names)):
+        run_command(f'make -C {source_tree} -B -j{jobs}',
+                    step_name="Building", fail_on_error=True)
+        builds.append({name: (source_tree / name).read_bytes()
+                       for name in names})
+    serial, parallel = builds
+    for name in names:
+        assert serial[name] == parallel[name], name

@@ -4,6 +4,7 @@
 import hashlib
 
 import pytest
+import yaml
 from pathlib import Path
 
 from conftest import list_files, read_metadata, run_command
@@ -306,3 +307,76 @@ def test_core_file_prefix_map(source_tree, get_esstra_so_link_paths,
             for directory, name, sha1 in mapped] == [
         (Path(directory.replace(str(source_tree), '/x'), name), sha1)
         for directory, name, sha1 in plain]
+
+
+@pytest.mark.core_test(serial='12')
+def test_core_metadata_format(source_tree, get_esstra_so_link_paths,
+                              tmp_path):
+    '''Test to verify the format of the metadata
+
+    Test Steps:
+        1) Compile with all checksum algorithms enabled
+        2) Compare the metadata with the expected text
+
+    Expected Behaviour:
+        The names, order, and nesting of the fields are those of the data
+        format version written in the metadata
+    '''
+    core, _ = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && gcc -nostdinc -fplugin={core} '
+                '-fplugin-arg-esstracore-checksum=md5,sha256 '
+                '-c helper.c -o helper.o',
+                step_name="Compiling", fail_on_error=True)
+
+    document, = read_metadata(source_tree / 'helper.o', tmp_path)
+    version = document['Headers']['ToolVersion']
+    source = (source_tree / 'helper.c').read_bytes()
+    header = (source_tree / 'inc/util.h').read_bytes()
+    assert yaml.safe_dump(document, sort_keys=False) == f'''\
+Headers:
+  ToolName: ESSTRA Core
+  ToolVersion: {version}
+  DataFormatVersion: 0.2.0
+  InputFileName: helper.c
+SourceFiles:
+- Directory: {source_tree}
+  Files:
+  - File: helper.c
+    MD5: {hashlib.md5(source).hexdigest()}
+    SHA1: {hashlib.sha1(source).hexdigest()}
+    SHA256: {hashlib.sha256(source).hexdigest()}
+- Directory: {source_tree}/inc
+  Files:
+  - File: util.h
+    MD5: {hashlib.md5(header).hexdigest()}
+    SHA1: {hashlib.sha1(header).hexdigest()}
+    SHA256: {hashlib.sha256(header).hexdigest()}
+'''
+
+
+@pytest.mark.core_test(serial='13')
+def test_core_changes_only_metadata(source_tree, get_esstra_so_link_paths):
+    '''Test to verify that ESSTRA changes nothing but the metadata
+
+    Test Steps:
+        1) Build the same program without ESSTRA, with ESSTRA Core, and with
+           both ESSTRA Core and ESSTRA Link
+        2) Remove the metadata and compare the binaries
+
+    Expected Behaviour:
+        The binaries are identical. The build ID is disabled, because it is
+        calculated from the whole binary including the metadata
+    '''
+    core, link = get_esstra_so_link_paths
+    binaries = []
+    for options in ('', f'-fplugin={core}',
+                    f'-fplugin={core} -Wl,-plugin={link}'):
+        run_command(f'cd {source_tree} && '
+                    f'gcc -O2 -Wl,--build-id=none {options} '
+                    'main.c helper.c -o app && '
+                    f'objcopy --remove-section {ESSTRA_SECTION_NAME} app',
+                    step_name="Building", fail_on_error=True)
+        binaries.append((source_tree / 'app').read_bytes())
+    plain, with_core, with_link = binaries
+    assert with_core == plain
+    assert with_link == plain

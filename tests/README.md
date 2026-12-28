@@ -114,6 +114,8 @@ The following test cases are included for Esstra Core:
 1. All files used, and no others, recorded with correct SHA1 checksums
 1. MD5 and SHA256 checksums added by the `checksum` option
 1. Directories replaced by the `file-prefix-map` option
+1. Names, order, and nesting of the metadata fields
+1. Binary identical to the one built without ESSTRA except for the metadata
 
 ### Esstra Link
 
@@ -122,6 +124,8 @@ The following test cases are included for Esstra Link:
 1. Metadata merged into a single document without losing any file
 1. Directories replaced by the `file-prefix-map` option
 1. Error message displayed when ESSTRA Utility fails
+1. Names, order, and nesting of the fields in the merged metadata
+1. Identical binaries built twice, one by one and in parallel
 
 ### Esstra Utility
 
