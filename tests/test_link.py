@@ -173,3 +173,62 @@ def test_link_reproducible(source_tree, get_esstra_so_link_paths):
     serial, parallel = builds
     for name in names:
         assert serial[name] == parallel[name], name
+
+
+@pytest.mark.link_test(serial='06')
+@pytest.mark.parametrize('options, expected', [
+    ('', []),
+    ('verbose', ['now optimizing']),
+    ('debug', ['now optimizing', 'debug mode enabled']),
+    ('verbose silent', []),
+])
+def test_link_message_options(source_tree, get_esstra_so_link_paths,
+                              options, expected):
+    '''Test to verify the options that control messages
+
+    Test Steps:
+        1) Link with the options
+        2) Check which kinds of messages are displayed
+
+    Expected Behaviour:
+        `verbose` displays information, `debug` also displays debug messages,
+        and nothing is displayed otherwise
+    '''
+    arguments = ''.join(f',-plugin-opt={option}'
+                        for option in options.split())
+    stdout, stderr, _ = run_command(
+        f'cd {source_tree} && '
+        + link_command(get_esstra_so_link_paths, 'app', arguments),
+        step_name="Building", fail_on_error=True)
+    output = stdout + stderr
+    assert [message for message in ('now optimizing', 'debug mode enabled')
+            if message in output] == expected
+    assert bool(output) == bool(expected)
+
+
+@pytest.mark.link_test(serial='07')
+@pytest.mark.parametrize('options, displayed', [
+    ('unknown', True),
+    ('silent unknown', False),
+    ('silent show-error unknown', True),
+])
+def test_link_invalid_options(source_tree, get_esstra_so_link_paths,
+                              options, displayed):
+    '''Test to verify that invalid options are rejected
+
+    Test Steps:
+        1) Link with the options
+        2) Check the return code, the error message, and the output file
+
+    Expected Behaviour:
+        Linking fails without creating the output file. The reason is
+        displayed unless `silent` is specified without `show-error`
+    '''
+    arguments = ''.join(f',-plugin-opt={option}'
+                        for option in options.split())
+    _, stderr, return_code = run_command(
+        f'cd {source_tree} && '
+        + link_command(get_esstra_so_link_paths, 'app', arguments))
+    assert return_code != 0
+    assert not (source_tree / 'app').exists()
+    assert ('invalid option' in stderr) == displayed

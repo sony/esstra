@@ -380,3 +380,73 @@ def test_core_changes_only_metadata(source_tree, get_esstra_so_link_paths):
     plain, with_core, with_link = binaries
     assert with_core == plain
     assert with_link == plain
+
+
+@pytest.mark.core_test(serial='14')
+@pytest.mark.parametrize('options, expected', [
+    ('', []),
+    ('verbose', ['path added']),
+    ('debug', ['path added', 'debug mode enabled']),
+    ('debug=1', ['path added', 'debug mode enabled']),
+    ('debug=0', []),
+    ('verbose silent', []),
+])
+def test_core_message_options(source_tree, get_esstra_so_link_paths,
+                              options, expected):
+    '''Test to verify the options that control messages
+
+    Test Steps:
+        1) Compile with the options
+        2) Check which kinds of messages are displayed
+
+    Expected Behaviour:
+        `verbose` displays information, `debug` also displays debug messages,
+        and nothing is displayed otherwise
+    '''
+    core, _ = get_esstra_so_link_paths
+    arguments = ' '.join(f'-fplugin-arg-esstracore-{option}'
+                         for option in options.split())
+    _, stderr, _ = run_command(
+        f'cd {source_tree} && '
+        f'gcc -fplugin={core} {arguments} -c helper.c -o helper.o',
+        step_name="Compiling", fail_on_error=True)
+    assert [message for message in ('path added', 'debug mode enabled')
+            if message in stderr] == expected
+    assert bool(stderr) == bool(expected)
+
+
+@pytest.mark.core_test(serial='15')
+@pytest.mark.parametrize('options, expected', [
+    ('unknown', 'unknown option'),
+    ('checksum=unknown', 'not supported'),
+    ('file-prefix-map=/a', 'must contain'),
+    ('file-prefix-map=:/b', 'both sides'),
+    ('file-prefix-map=/a:', 'both sides'),
+    ('file-prefix-map=/a:/b:/c', 'only a single'),
+    ('silent unknown', None),
+    ('silent show-error unknown', 'unknown option'),
+])
+def test_core_invalid_options(source_tree, get_esstra_so_link_paths,
+                              options, expected):
+    '''Test to verify that invalid options are rejected
+
+    Test Steps:
+        1) Compile with the options
+        2) Check the return code, the error message, and the output file
+
+    Expected Behaviour:
+        Compilation fails without creating the output file. The reason is
+        displayed unless `silent` is specified without `show-error`
+    '''
+    core, _ = get_esstra_so_link_paths
+    arguments = ' '.join(f'-fplugin-arg-esstracore-{option}'
+                         for option in options.split())
+    _, stderr, return_code = run_command(
+        f'cd {source_tree} && '
+        f'gcc -fplugin={core} {arguments} -c helper.c -o helper.o')
+    assert return_code != 0
+    assert not (source_tree / 'helper.o').exists()
+    if expected is None:
+        assert '[ESSTRA Core]' not in stderr
+    else:
+        assert expected in stderr
