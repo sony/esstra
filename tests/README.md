@@ -10,11 +10,10 @@ $ pip install pytest
 
 ## Usage
 
-> [!IMPORTANT]
-> This test suite requires root privileges. You can either:
->
-> - Provide root privileges when prompted during execution of `pytest -v tests`
-> - Or start a root shell first: `sudo -s` and then run the tests
+> [!NOTE]
+> The tests build ESSTRA in the source tree, install it into a temporary directory, and use it from there.
+> They do not require root privileges, and do not use or modify ESSTRA and the GCC spec file that are already installed on your machine.
+> The files built in the source tree are removed by `make clean` before and after the tests.
 
 
 ### Run test for all test cases

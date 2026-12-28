@@ -148,37 +148,36 @@ def test_multi_source_files(setup_test_files, tmp_path):
 
 
 @pytest.mark.core_test(serial='07')
-def test_with_spec_installed(compile_fresh):
+def test_with_spec_installed(setup_test_files, test_initial_setup, tmp_path):
     '''Test with spec file installation, without explicitly specifying
        the plugin.
 
     Test Steps:
-        1) Install the spec file
-        2) Compile without explicitly specifying plugin
+        1) Install the spec file into a temporary directory
+        2) Compile with the spec file, without specifying the plugin
         3) Check if Esstra section exists in the generated binary
 
     Expected Behaviour:
         Esstra Section should exist in the binary
     '''
-    # Install the spec file
-    cmd = ('sudo make install-specs')
-    _, stderr, return_code = run_command(cmd)
-    assert return_code == 0, 'Installation of spec file failed!'
+    specs = tmp_path / 'specs'
+    run_command(f'make install-specs PREFIX={test_initial_setup} '
+                f'SPECFILE={specs}',
+                step_name="Installing spec file", fail_on_error=True)
 
-    # Compile fresh (without plugin flag - spec should handle it)
     source = 'test_binaries/simple.c'
-    binary = 'test_binaries/binary_spec_test'
-    _, stderr, return_code = compile_fresh(source, binary)
-    assert return_code == 0, f'Compilation failed: {stderr}'
+    binary = tmp_path / 'binary_spec_test'
+    run_command(f'gcc -specs={specs} {source} -o {binary}',
+                step_name="Compiling with spec file", fail_on_error=True)
 
     # Check if section exists (it should)
     section_exists = check_esstra_section_exists(binary, ESSTRA_SECTION_NAME)
     assert section_exists, (f'Section {ESSTRA_SECTION_NAME} not found in '
-                            'binary compiled without plugin')
+                            'binary compiled with spec file')
 
 
 @pytest.mark.core_test(serial='08')
-def test_with_spec_uninstalled(compile_fresh):
+def test_with_spec_uninstalled(setup_test_files, tmp_path):
     '''Test with spec uninstalled and without the plugin.
 
     Test Steps:
@@ -187,20 +186,21 @@ def test_with_spec_uninstalled(compile_fresh):
         3) Check if Esstra section exists in the generated binary
 
     Expected Behaviour:
-        Esstra Section should not exist in the binary
+        The spec file is removed, and Esstra Section should not exist in
+        the binary
     '''
-    # Uninstall the spec file
-    cmd = ('sudo make uninstall-specs')
-    _, stderr, return_code = run_command(cmd)
-    assert return_code == 0, 'Uninstall of spec file failed!'
+    specs = tmp_path / 'specs'
+    specs.touch()
+    run_command(f'make uninstall-specs SPECFILE={specs}',
+                step_name="Uninstalling spec file", fail_on_error=True)
+    assert not specs.exists()
 
-    # Compile fresh (without plugin flag)
     source = 'test_binaries/simple.c'
-    binary = 'test_binaries/binary_without_spec_test'
-    _, stderr, return_code = compile_fresh(source, binary)
-    assert return_code == 0, f'Compilation failed: {stderr}'
+    binary = tmp_path / 'binary_without_spec_test'
+    run_command(f'gcc {source} -o {binary}',
+                step_name="Compiling without spec file", fail_on_error=True)
 
-    # Check if section exists (it should)
+    # Check if section exists (it should not)
     section_exists = check_esstra_section_exists(binary, ESSTRA_SECTION_NAME)
     assert not section_exists, (f'Unexpected: Section {ESSTRA_SECTION_NAME} '
                                 'found in binary compiled without plugin')
