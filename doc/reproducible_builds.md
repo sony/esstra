@@ -146,22 +146,19 @@ Packages](case-study/debian.md#adding-provenance-information-to-debug-packages) 
 `-fplugin` is added to the `CFLAGS` variable to specify the path to `esstracore.so`.
 
 By further adding the `-fplugin-arg-esstracore-file-prefix-map` option to `CFLAGS`, you can
-convert the path prefix embedded in the metadata:
+convert the path prefix embedded in the metadata.
 
-```diff
- #!/usr/bin/make -f
+Define the variable before the line that sets `CFLAGS`:
 
-+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
-+ESSTRA_CORE += -fplugin-arg-esstracore-file-prefix-map=$(CURDIR):/tmp/build
+```makefile
+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
+ESSTRA_CORE += -fplugin-arg-esstracore-file-prefix-map=$(CURDIR):/tmp/build
+```
 
- export DEB_BUILD_MAINT_OPTIONS=hardening=-format
+Then, add this line right after the line that sets `CFLAGS`:
 
- DEB_HOST_GNU_TYPE := $(shell dpkg-architecture -qDEB_HOST_GNU_TYPE)
- CC = $(DEB_HOST_GNU_TYPE)-gcc
- CFLAGS := `dpkg-buildflags --get CFLAGS` -Wall
-+CFLAGS += $(**ESSTRA**_CORE)
- LDFLAGS := `dpkg-buildflags --get LDFLAGS`
-    :
+```makefile
+CFLAGS += $(**ESSTRA**_CORE)
 ```
 
 In the above example,the directory `$(CURDIR)` where the build rule is executed, that is, the
@@ -292,25 +289,22 @@ object files at compile time. Then, use the `-Wl,-plugin` option to specify the 
 rule with the `-Wl,-plugin-opt=file-prefix-map` option.
 
 Usually, options passed to the compiler at link time are stored in the `LDFLAGS` variable. The
-following example shows how to add options to `LDFLAGS`:
+following example shows how to add options to `LDFLAGS`.
 
-```diff
- #!/usr/bin/make -f
+Define the variables before the lines that set `CFLAGS` and `LDFLAGS`:
 
-+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
-+ESSTRA_LINK := -Wl,-plugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstralink.so
-+ESSTRA_LINK += -Wl,-plugin-opt=file-prefix-map=$(CURDIR):/tmp/build
+```makefile
+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
+ESSTRA_LINK := -Wl,-plugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstralink.so
+ESSTRA_LINK += -Wl,-plugin-opt=file-prefix-map=$(CURDIR):/tmp/build
+```
 
- export DEB_BUILD_MAINT_OPTIONS=hardening=-format
+Then, add each of these lines right after the line that sets the same
+variable:
 
- DEB_HOST_GNU_TYPE := $(shell dpkg-architecture -qDEB_HOST_GNU_TYPE)
- CC = $(DEB_HOST_GNU_TYPE)-gcc
- CFLAGS := `dpkg-buildflags --get CFLAGS` -Wall
-+CFLAGS += $(ESSTRA_CORE)
- LDFLAGS := `dpkg-buildflags --get LDFLAGS`
-+LDFLAGS += $(ESSTRA_LINK)
-    :
-
+```makefile
+CFLAGS += $(ESSTRA_CORE)
+LDFLAGS += $(ESSTRA_LINK)
 ```
 
 As with the **ESSTRA Core** example, the directory `$(CURDIR)` where the build rule is executed,

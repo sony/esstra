@@ -209,22 +209,17 @@ The `debian/rules` file defines the variable `CFLAGS` that are passed to GCC.
 By adding the option
 `-fplugin=/usr/local/lib/gcc/<gcc-arch>/<gcc-major-version>/plugin/esstracore.so`, the
 ESSTRA Core will intervene in the compiler during the package build process.
-Since we are using GCC version 11 on an x86\_64 PC, make the following modifications:
+Since we are using GCC version 11 on an x86\_64 PC, define this variable before the line that
+sets `CFLAGS`:
 
-```diff
- #!/usr/bin/make -f
+```makefile
+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
+```
 
-+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
+Then, add this line right after the line that sets `CFLAGS`:
 
- export DEB_BUILD_MAINT_OPTIONS=hardening=-format
-
- DEB_HOST_GNU_TYPE := $(shell dpkg-architecture -qDEB_HOST_GNU_TYPE)
- CC = $(DEB_HOST_GNU_TYPE)-gcc
- CFLAGS := `dpkg-buildflags --get CFLAGS` -Wall
-+CFLAGS += $(ESSTRA_CORE)
- LDFLAGS := `dpkg-buildflags --get LDFLAGS`
-    :
-    :
+```makefile
+CFLAGS += $(ESSTRA_CORE)
 ```
 
 ### Adding Provenance Information to Debug Packages
@@ -237,15 +232,11 @@ the generation of the debug package.
 information from ELF files which are to be included in the binary package.
 
 Note that source packages for some software may already have an `override_dh_strip:`
-target. For example, the **unzip** package includes the following `override_dh_strip:` rule:
+target. For example, the **unzip** package has an `override_dh_strip:` rule that calls
+`dh_strip` and then replaces `zipinfo` with a hard link to `unzip`.
 
-```makfile
-override_dh_strip:
-       dh_strip
-       cd debian/unzip/usr/bin && rm -f zipinfo && ln unzip zipinfo
-```
-
-In such cases, you only need to add some lines after the existing `override_dh_strip:` rule.
+In such cases, you only need to add some lines at the end of the existing `override_dh_strip:`
+rule.
 
 When the command `dpkg-buildflags -us -uc` is executed, it creates files and directories under
 `debian/unzip/` and `debian/.debhelper/unzip/dbgsym-root/`, which are to be included in the
@@ -292,20 +283,18 @@ This is because the `strip` command removes debug information but does not recog
 metadata.
 
 To begin with, we use the `rm` command of ESSTRA Utility to remove ESSTRA's metadata from
-all the ELF files that are to be included in the binary package:
+all the ELF files that are to be included in the binary package.
 
-```diff
- #!/usr/bin/make -f
+Define this variable next to `ESSTRA_CORE`:
 
-+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
-+ESSTRA_UTIL := /usr/local/bin/esstra
-    :
-  (snip)
-    :
- override_dh_strip:
-        dh_strip
-        cd debian/unzip/usr/bin && rm -f zipinfo && ln unzip zipinfo
-+       $(ESSTRA_UTIL) rm --ignore-errors `find debian/unzip/ -type f -executable`
+```makefile
+ESSTRA_UTIL := /usr/local/bin/esstra
+```
+
+Then, add this line at the end of the `override_dh_strip:` rule:
+
+```makefile
+	$(ESSTRA_UTIL) rm --ignore-errors `find debian/unzip/ -type f -executable`
 ```
 
 Next, we will describe the process to include provenance information in the debug package.
@@ -321,17 +310,15 @@ Therefore, the `.debug` file contains embedded ESSTRA's metadata. So, we will us
 Utility to:
 
 * Export the metadata content from the `.debug` file to a `.yaml` file by the `show` command, and
-* Remove the metadata from the `.debug` file by the `rm` command:
+* Remove the metadata from the `.debug` file by the `rm` command.
 
-```diff
- override_dh_strip:
-        dh_strip
-        cd debian/unzip/usr/bin && rm -f zipinfo && ln unzip zipinfo
-+       $(ESSTRA_UTIL) rm --ignore-errors `find debian/unzip/ -type f -executable`
-+       for debug in `find debian/.debhelper/unzip/dbgsym-root/ -name "*.debug"` ; do \
-+               yaml=$${debug%.debug}.yaml ; \
-+               ($(ESSTRA_UTIL) show --no-comments $$debug > $$yaml && $(ESSTRA_UTIL) rm $$debug) || rm -f $$yaml ; \
-+       done
+Add these lines after the line added above:
+
+```makefile
+	for debug in `find debian/.debhelper/unzip/dbgsym-root/ -name "*.debug"` ; do \
+		yaml=$${debug%.debug}.yaml ; \
+		($(ESSTRA_UTIL) show --no-comments $$debug > $$yaml && $(ESSTRA_UTIL) rm $$debug) || rm -f $$yaml ; \
+	done
 ```
 
 As a result, a `.yaml` file with the same name will be placed in the same location as the
@@ -339,39 +326,31 @@ As a result, a `.yaml` file with the same name will be placed in the same locati
 
 ### Summary of Changes to `debian/rules`
 
-To summarize the changes to `debian/rules` explained so far, the following lines starting
-with `+` should be added:
+To summarize the changes to `debian/rules` explained so far, the following lines should be
+added:
 
-```diff
- #!/usr/bin/make -f
+* Before the line that sets `CFLAGS`:
 
-+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
-+ESSTRA_UTIL := /usr/local/bin/esstra
+  ```makefile
+  ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
+  ESSTRA_UTIL := /usr/local/bin/esstra
+  ```
 
- export DEB_BUILD_MAINT_OPTIONS=hardening=-format
+* Right after the line that sets `CFLAGS`:
 
- DEB_HOST_GNU_TYPE := $(shell dpkg-architecture -qDEB_HOST_GNU_TYPE)
- CC = $(DEB_HOST_GNU_TYPE)-gcc
- CFLAGS := `dpkg-buildflags --get CFLAGS` -Wall
-+CFLAGS += $(ESSTRA_CORE)
- LDFLAGS := `dpkg-buildflags --get LDFLAGS`
+  ```makefile
+  CFLAGS += $(ESSTRA_CORE)
+  ```
 
-    :
-  (snip)
-    :
+* At the end of the `override_dh_strip:` rule:
 
- override_dh_strip:
-         dh_strip
-         cd debian/unzip/usr/bin && rm -f zipinfo && ln unzip zipinfo
-+        $(ESSTRA_UTIL) rm --ignore-errors `find debian/unzip/ -type f -executable`
-+        for debug in `find debian/.debhelper/unzip/dbgsym-root/ -name "*.debug"` ; do \
-+                yaml=$${debug%.debug}.yaml ; \
-+                ($(ESSTRA_UTIL) show --no-comments $$debug > $$yaml && $(ESSTRA_UTIL) rm $$debug) || rm -f $$yaml ; \
-+        done
-
- override_dh_compress:
-         dh_compress -XBUGS -XToDo
-```
+  ```makefile
+  	$(ESSTRA_UTIL) rm --ignore-errors `find debian/unzip/ -type f -executable`
+  	for debug in `find debian/.debhelper/unzip/dbgsym-root/ -name "*.debug"` ; do \
+  		yaml=$${debug%.debug}.yaml ; \
+  		($(ESSTRA_UTIL) show --no-comments $$debug > $$yaml && $(ESSTRA_UTIL) rm $$debug) || rm -f $$yaml ; \
+  	done
+  ```
 
 ## The LTO Issue and Its Workaround
 
@@ -388,18 +367,10 @@ However, we have found that packages listed in the file
 packaging.
 
 As a workaround, we will use this feature to ensure that the LTO option is not specified during
-the packaging of **unzip**:
+the packaging of **unzip**. Add this line at the end of the file:
 
-```diff
- # list of source packages not to build with link time optimization (LTO).
- # format: <source> any | <arch> [<arch> ...]
-     :
-   (snip)
-     :
- zemberek-ooo amd64
- zfs-fuse amd64 ppc64el
-
-+unzip any       # added as a workaround
+```text
+unzip any       # added as a workaround
 ```
 
 The cause of the known issue is currently under investigation. This workaround is expected to
@@ -572,79 +543,57 @@ for each package, so the ways of defining variables and rules may vary.
 
 ### bzip2
 
-```diff
- !/usr/bin/make -f
- # debian/rules file for building the Debian GNU/Linux package bzip2.
- # Copyright (C) 1999, 2000, 2001, 2002 Philippe Troin
- # Copyright (C) 2004-2007 Anibal Monsalve Salazar <anibal@debian.org>
- # Copyright 2014 Canonical Ltd.
+Define the variables before the line that sets `DEB_CFLAGS_MAINT_APPEND`:
 
- include /usr/share/dpkg/architecture.mk
- ifneq ($(DEB_HOST_GNU_TYPE),$(DEB_BUILD_GNU_TYPE))
-   CC=$(DEB_HOST_GNU_TYPE)-gcc
- else
-   CC=gcc
- endif
+```makefile
+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
+ESSTRA_UTIL := /usr/local/bin/esstra
+```
 
-+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
-+ESSTRA_UTIL := /usr/local/bin/esstra
+Add this line right after the line that sets `DEB_CFLAGS_MAINT_APPEND`:
 
- DEB_BUILD_MAINT_OPTIONS := hardening=+all
- DEB_CFLAGS_MAINT_APPEND := -Wall -Winline
-+DEB_CFLAGS_MAINT_APPEND += $(ESSTRA_CORE)
- DEB_CPPFLAGS_MAINT_APPEND := -D_REENTRANT
-    :
-  (snip)
-    :
- .PHONY: override_dh_installdocs
- override_dh_installdocs:
-         dh_installdocs -plibbz2-dev --link-doc=libbz2-1.0
-         dh_installdocs --remaining-packages
+```makefile
+DEB_CFLAGS_MAINT_APPEND += $(ESSTRA_CORE)
+```
 
-+.PHONY: override_dh_strip
-+override_dh_strip:
-+        dh_strip
-+        $(ESSTRA_UTIL) rm --ignore-errors `find debian/bzip2/ -type f -executable`
-+        for debug in `find debian/.debhelper/bzip2/dbgsym-root/ -name "*.debug"` ; do \
-+                yaml=$${debug%.debug}.yaml ; \
-+                ($(ESSTRA_UTIL) show --no-comments $$debug > $$yaml && $(ESSTRA_UTIL) rm $$debug) || rm -f $$yaml ; \
-+        done
+Add this rule at the end of the file:
+
+```makefile
+.PHONY: override_dh_strip
+override_dh_strip:
+	dh_strip
+	$(ESSTRA_UTIL) rm --ignore-errors `find debian/bzip2/ -type f -executable`
+	for debug in `find debian/.debhelper/bzip2/dbgsym-root/ -name "*.debug"` ; do \
+		yaml=$${debug%.debug}.yaml ; \
+		($(ESSTRA_UTIL) show --no-comments $$debug > $$yaml && $(ESSTRA_UTIL) rm $$debug) || rm -f $$yaml ; \
+	done
 ```
 
 ### openssl
 
-```diff
- #!/usr/bin/make -f
- # Sample debian.rules file - for GNU Hello (1.3).
- # Copyright 1994,1995 by Ian Jackson.
-   :
- (snip)
-   :
- include /usr/share/dpkg/architecture.mk
- include /usr/share/dpkg/pkg-info.mk
+Define the variables before the line that sets `DEB_CFLAGS_MAINT_APPEND`:
 
-+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
-+ESSTRA_UTIL := /usr/local/bin/esstra
+```makefile
+ESSTRA_CORE := -fplugin=/usr/local/lib/gcc/x86_64-linux-gnu/11/plugin/esstracore.so
+ESSTRA_UTIL := /usr/local/bin/esstra
+```
 
- export DEB_BUILD_MAINT_OPTIONS = hardening=+all future=+lfs
--export DEB_CFLAGS_MAINT_APPEND = -DOPENSSL_TLS_SECURITY_LEVEL=2
-+export DEB_CFLAGS_MAINT_APPEND = -DOPENSSL_TLS_SECURITY_LEVEL=2 $(ESSTRA_CORE)
+Add this line right after the line that sets `DEB_CFLAGS_MAINT_APPEND`:
 
- SHELL=/bin/bash
-   :
- (snip)
-   :
- override_dh_shlibdeps:
-         sed -i '/^udeb: libssl/s/libcrypto3-udeb/libssl3-udeb/' debian/libssl3/DEBIAN/shlibs
-         dh_shlibdeps -a -L libssl3
+```makefile
+DEB_CFLAGS_MAINT_APPEND += $(ESSTRA_CORE)
+```
 
-+override_dh_strip:
-+        dh_strip
-+        $(ESSTRA_UTIL) rm -I `find debian/*/ -type f`
-+        for i in `find debian/.debhelper/*/dbgsym-root/ -name "*.debug"` ; do \
-+                yaml=$${debug%.debug}.yaml ; \
-+                ($(ESSTRA_UTIL) show --no-comments $$i > $$yaml && $(ESSTRA_UTIL) rm $$i) || rm -f $$yaml ; \
-+        done
+Add this rule at the end of the file:
+
+```makefile
+override_dh_strip:
+	dh_strip
+	$(ESSTRA_UTIL) rm -I `find debian/*/ -type f`
+	for i in `find debian/.debhelper/*/dbgsym-root/ -name "*.debug"` ; do \
+		yaml=$${debug%.debug}.yaml ; \
+		($(ESSTRA_UTIL) show --no-comments $$i > $$yaml && $(ESSTRA_UTIL) rm $$i) || rm -f $$yaml ; \
+	done
 ```
 
 ## Discussion
