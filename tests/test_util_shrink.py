@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright 2024-2025 Sony Group Corporation
+# SPDX-FileCopyrightText: Copyright 2024-2026 Sony Group Corporation
 # SPDX-License-Identifier: MIT
 
 import pytest
@@ -92,7 +92,8 @@ def test_shrink_with_backup_suffix(setup_test_files):
     assert 'SourceFiles' in stdout
     assert 'SHA1' in stdout
 
-    # Not Removing the backup file for next backup overwrite test
+    # Remove the backup file
+    Path(f'{binary}{backup_extension}').unlink()
 
 
 @pytest.mark.shrink_test(serial="05")
@@ -107,6 +108,7 @@ def test_shrink_with_backup_overwrite(setup_test_files):
     '''
     binary = setup_test_files['with_metadata']
     backup_extension = '.backup'
+    Path(f'{binary}{backup_extension}').write_text('old backup')
     cmd = (f'{ESSTRA_UTIL} shrink -b --backup-suffix {backup_extension} -O {binary} && '
            f'{ESSTRA_UTIL} show {binary}{backup_extension}')
     stdout, stderr, return_code = run_command(cmd)

@@ -6,8 +6,18 @@ from conftest import run_command
 import yaml
 from pathlib import Path
 import re
+import shutil
 
 ESSTRA_UTIL = "util/esstra"
+
+
+def create_updated_copy(setup_test_files):
+    """Copy the test binary and add license information to the copy."""
+    binary = shutil.copy(setup_test_files["with_metadata"],
+                         setup_test_files["with_metadata"] + "_updated")
+    run_command(f"{ESSTRA_UTIL} update {binary} "
+                f"-i {setup_test_files['info_file']}", fail_on_error=True)
+    return binary
 
 
 def verify_license_info(metadata, expected_files, expected_license):
@@ -231,7 +241,7 @@ def test_update_backup(setup_test_files):
     """
     Verify update with backup option.
     """
-    binary = setup_test_files["with_metadata"]
+    binary = create_updated_copy(setup_test_files)
     info_file = setup_test_files["info_file"]
 
     cmd = (
@@ -263,7 +273,7 @@ def test_update_with_backup_suffix(setup_test_files):
         Backup file created with original metadata using `.backup`
         extension.
     """
-    binary = setup_test_files['with_metadata']
+    binary = create_updated_copy(setup_test_files)
     info_file = setup_test_files["info_file"]
     backup_extension = '.backup'
     cmd = (f'{ESSTRA_UTIL} update -b '
@@ -277,7 +287,8 @@ def test_update_with_backup_suffix(setup_test_files):
     # Use the helper function
     verify_license_info(metadata, "simple.c", expected_license='MIT')
 
-    # Not Removing the backup file for next backup overwrite test
+    # Remove the backup file
+    Path(f'{binary}{backup_extension}').unlink()
 
 
 @pytest.mark.update_test(serial="11")
@@ -291,9 +302,10 @@ def test_update_with_backup_overwrite(setup_test_files):
         Backup file created with original metadata using `.backup`
         extension.
     """
-    binary = setup_test_files['with_metadata']
+    binary = create_updated_copy(setup_test_files)
     info_file = setup_test_files["info_file"]
     backup_extension = '.backup'
+    Path(f'{binary}{backup_extension}').write_text('old backup')
     cmd = (f'{ESSTRA_UTIL} update -b '
            f'--backup-suffix {backup_extension} -O {binary} '
            f'-i {info_file} && '

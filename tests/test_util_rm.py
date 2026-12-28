@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright 2024-2025 Sony Group Corporation
+# SPDX-FileCopyrightText: Copyright 2024-2026 Sony Group Corporation
 # SPDX-License-Identifier: MIT
 
 import pytest
@@ -95,7 +95,8 @@ def test_remove_with_backup_suffix(setup_test_files):
     show_stdout, show_stderr, show_return_code = run_command(cmd_show)
     assert show_return_code == 0 and 'SourceFiles' and 'SHA1' in show_stdout
 
-    # Not Removing the backup file for next backup overwrite test
+    # Remove the backup file
+    Path(f'{binary}{backup_extension}').unlink()
 
 
 @pytest.mark.rm_test(serial="05")
@@ -109,6 +110,7 @@ def test_remove_with_backup_overwrite(setup_test_files):
         Backup file created with original metadata using `.backup` extension.
     '''
     binary = create_test_copy(setup_test_files)
+    shutil.copy(binary, f'{binary}.backup')
     backup_extension = '.bak'
     cmd = (f'{ESSTRA_UTIL} rm -b --backup-suffix {backup_extension} -O {binary}.backup && {ESSTRA_UTIL} show {binary}.backup')
     stdout, stderr, return_code = run_command(cmd)
