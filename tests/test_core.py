@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: Copyright 2024-2026 Sony Group Corporation
 # SPDX-License-Identifier: MIT
 
+import hashlib
+
 import pytest
 from pathlib import Path
 
-from conftest import run_command
+from conftest import list_files, read_metadata, run_command
 
 ESSTRA_SECTION_NAME = '.esstra'
 ESSTRA_EXTRACTED_DATA_FILE = 'extracted_info.txt'
@@ -204,3 +206,103 @@ def test_with_spec_uninstalled(setup_test_files, tmp_path):
     section_exists = check_esstra_section_exists(binary, ESSTRA_SECTION_NAME)
     assert not section_exists, (f'Unexpected: Section {ESSTRA_SECTION_NAME} '
                                 'found in binary compiled without plugin')
+
+
+@pytest.mark.core_test(serial='09')
+def test_core_records_all_files(source_tree, get_esstra_so_link_paths,
+                                tmp_path):
+    '''Test to verify that exactly the files used are recorded, each with
+       its own SHA1
+
+    Test Steps:
+        1) Compile multiple source files, without ESSTRA Link
+        2) Compare the recorded files with the output of `gcc -M`
+        3) Compare each recorded SHA1 with the one calculated from the file
+
+    Expected Behaviour:
+        No file is missing, no extra file is recorded, and all SHA1 values
+        are correct
+    '''
+    core, _ = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && '
+                f'gcc -fplugin={core} main.c helper.c -o app',
+                step_name="Compiling", fail_on_error=True)
+
+    documents = read_metadata(source_tree / 'app', tmp_path)
+    recorded = [Path(document['Headers']['InputFileName']).name
+                for document in documents]
+    assert recorded == ['main.c', 'helper.c']
+
+    for source, document in zip(recorded, documents):
+        stdout, _, _ = run_command(f'cd {source_tree} && gcc -M {source}',
+                                   step_name="Listing used files",
+                                   fail_on_error=True)
+        used = stdout.split(':', 1)[1].replace('\\\n', ' ').split()
+        expected = {str((source_tree / name).resolve()) for name in used}
+        files = list_files([document])
+        assert {f'{directory}/{name}' for directory, name, _ in files} \
+            == expected
+        for directory, name, sha1 in files:
+            content = Path(directory, name).read_bytes()
+            assert sha1 == hashlib.sha1(content).hexdigest(), name
+
+
+@pytest.mark.core_test(serial='10')
+def test_core_checksum_option(source_tree, get_esstra_so_link_paths,
+                              tmp_path):
+    '''Test to verify the checksums added by the `checksum` option
+
+    Test Steps:
+        1) Compile with `-fplugin-arg-esstracore-checksum=md5,sha256`
+        2) Compare each recorded value with the one calculated from the file
+
+    Expected Behaviour:
+        MD5 and SHA256 are recorded in addition to SHA1, and all values are
+        correct
+    '''
+    core, _ = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && gcc -fplugin={core} '
+                '-fplugin-arg-esstracore-checksum=md5,sha256 '
+                '-c main.c -o main.o',
+                step_name="Compiling", fail_on_error=True)
+
+    document, = read_metadata(source_tree / 'main.o', tmp_path)
+    for entry in document['SourceFiles']:
+        for info in entry['Files']:
+            content = Path(entry['Directory'], info['File']).read_bytes()
+            assert info == {
+                'File': info['File'],
+                'MD5': hashlib.md5(content).hexdigest(),
+                'SHA1': hashlib.sha1(content).hexdigest(),
+                'SHA256': hashlib.sha256(content).hexdigest(),
+            }
+
+
+@pytest.mark.core_test(serial='11')
+def test_core_file_prefix_map(source_tree, get_esstra_so_link_paths,
+                              tmp_path):
+    '''Test to verify the `file-prefix-map` option of ESSTRA Core
+
+    Test Steps:
+        1) Compile with and without the option that replaces the path of the
+           source tree
+        2) Compare the recorded directories
+
+    Expected Behaviour:
+        Only the directories in the source tree are replaced
+    '''
+    core, _ = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && '
+                f'gcc -fplugin={core} -c main.c -o plain.o && '
+                f'gcc -fplugin={core} '
+                f'-fplugin-arg-esstracore-file-prefix-map={source_tree}:/x '
+                '-c main.c -o mapped.o',
+                step_name="Compiling", fail_on_error=True)
+
+    plain = list_files(read_metadata(source_tree / 'plain.o', tmp_path))
+    mapped = list_files(read_metadata(source_tree / 'mapped.o', tmp_path))
+    assert mapped != plain
+    assert [(Path(directory, name), sha1)
+            for directory, name, sha1 in mapped] == [
+        (Path(directory.replace(str(source_tree), '/x'), name), sha1)
+        for directory, name, sha1 in plain]

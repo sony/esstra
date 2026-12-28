@@ -7,6 +7,7 @@ import shutil
 import subprocess
 
 import pytest
+import yaml
 
 from pathlib import Path
 
@@ -90,6 +91,62 @@ def compile_without_plugin(source_file, output_file, fail_on_error=False):
                            step_name=f"Compiling {source_file} without plugin",
                            fail_on_error=True)
     return run_command(cmd)
+
+
+def read_metadata(binary, work_dir):
+    '''Return the metadata documents embedded in a binary.
+
+    The section is dumped with objcopy from a copy of the binary, so the
+    result does not depend on ESSTRA Utility and the binary is not modified.
+    '''
+    copied = work_dir / 'read_metadata.bin'
+    dumped = work_dir / 'read_metadata.yaml'
+    shutil.copy(binary, copied)
+    run_command(f'objcopy --dump-section .esstra={dumped} {copied}',
+                step_name=f"Dumping metadata of {binary}",
+                fail_on_error=True)
+    return list(yaml.safe_load_all(dumped.read_text()))
+
+
+def list_files(documents):
+    '''Return (directory, file name, SHA1) of all files in the documents.'''
+    return [(entry['Directory'], info['File'], info['SHA1'])
+            for document in documents
+            for entry in document['SourceFiles']
+            for info in entry['Files']]
+
+
+@pytest.fixture
+def source_tree(tmp_path):
+    '''Create a small project whose headers are easy to mix up
+
+    'inc/util.h' and 'sub/util.h' have the same name but different contents.
+    'inc/one.h' and 'sub/two.h' have different names but the same contents.
+    '''
+    root = tmp_path / 'src'
+    sources = {
+        'inc/util.h': 'static inline int f1(void) { return 1; }\n',
+        'sub/util.h': 'static inline int f2(void) { return 2; }\n',
+        'inc/one.h': '#define SAME 1\n',
+        'sub/two.h': '#define SAME 1\n',
+        'main.c': ('#include <stdio.h>\n'
+                   '#include "inc/util.h"\n'
+                   '#include "sub/util.h"\n'
+                   '#include "inc/one.h"\n'
+                   '#include "sub/two.h"\n'
+                   'int g(void);\n'
+                   'int main(void) {\n'
+                   '    printf("%d\\n", f1() + f2() + g());\n'
+                   '    return 0;\n'
+                   '}\n'),
+        'helper.c': ('#include "inc/util.h"\n'
+                     'int g(void) { return f1(); }\n'),
+    }
+    for name, content in sources.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    return root
 
 
 @pytest.fixture(scope='session', autouse=True)

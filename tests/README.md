@@ -111,6 +111,9 @@ The following test cases are included for Esstra Core:
 1. Multiple source filenames present in esstra section
 1. Compilation with spec file installed (implicit plugin usage)
 1. Compilation with spec file uninstalled (no plugin)
+1. All files used, and no others, recorded with correct SHA1 checksums
+1. MD5 and SHA256 checksums added by the `checksum` option
+1. Directories replaced by the `file-prefix-map` option
 
 ### Esstra Utility
 
