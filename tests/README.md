@@ -2,11 +2,13 @@
 
 ## Installation
 
-Before running these tests, you need to install pytest. This can be done in the following way:
+Before running these tests, you need to install pytest and PyYAML. This can be done in the following way:
 
 ```sh
-$ pip install pytest
+$ pip install pytest pyyaml
 ```
+
+You also need the tools and packages required to build ESSTRA. See [How to Build and Install](../README.md#how-to-build-and-install) for details.
 
 ## Usage
 
@@ -36,8 +38,7 @@ configfile: pytest.ini
 plugins: requests-mock-1.12.1
 collected 46 items                                                                                                                                                                                                                           
 
-tests/test_core.py::test_core_plugin_installed [sudo] password for ubuntu: 
-PASSED                                                                                                                                                                                  [  2%]
+tests/test_core.py::test_core_plugin_installed PASSED                                                                                                                                                                                  [  2%]
 tests/test_core.py::test_core_section_exists_with_plugin PASSED                                                                                                                                                                        [  4%]
 tests/test_core.py::test_core_section_not_exists_without_plugin PASSED                                                                                                                                                                 [  6%]
 tests/test_core.py::test_esstra_section_content PASSED                                                                                                                                                                                 [  8%]
@@ -81,7 +82,7 @@ tests/test_util_update.py::test_update_show_error_option PASSED                 
 tests/test_util_update.py::test_update_without_metadata PASSED                                                                                                                                                                         [ 91%]
 tests/test_util_update.py::test_update_ignore_errors PASSED                                                                                                                                                                            [ 93%]
 tests/test_util_update.py::test_update_backup PASSED                                                                                                                                                                                   [ 95%]
-tests/test_util_update.py::test_shrink_with_backup_suffix PASSED                                                                                                                                                                       [ 97%]
+tests/test_util_update.py::test_update_with_backup_suffix PASSED                                                                                                                                                                       [ 97%]
 tests/test_util_update.py::test_update_with_backup_overwrite PASSED                                                                                                                                                                    [100%]
 
 ======================================================================================================= 45 passed, 1 skipped in 11.67s =======================================================================================================
@@ -118,7 +119,7 @@ The following test cases are included for Esstra Core:
 The following test cases are included for `esstra show`:
 
 1. Basic show command output verification
-1. Raw license data display (skipped - feature not implemented yet)
+1. Raw metadata display (skipped for now)
 1. Multiple binary file metadata display
 1. Handling of non-existent files
 1. Silent option suppressing error messages
