@@ -122,6 +122,12 @@ Tests for a single subcommand can be executed in two ways:
 
 ## Test Cases
 
+### Makefiles
+
+The following test cases are included for Makefiles:
+
+1. `make` fails if one of the components cannot be built
+
 ### Esstra Core
 
 The following test cases are included for Esstra Core:
