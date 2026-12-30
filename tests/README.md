@@ -109,6 +109,9 @@ To use another version, pass its major version to the script:
 esstra$ docker run --rm -v "$PWD:/esstra:ro" ubuntu:24.04 /esstra/tests/run-in-container.sh 14
 ```
 
+The same script runs on GitHub for every pull request, with GCC 11 to 16 on x86_64 and arm64.
+See [test.yml](../.github/workflows/test.yml) for the container image used for each version of GCC.
+
 ### Run individual tests
 
 Tests for a single subcommand can be executed in two ways:
