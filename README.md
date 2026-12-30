@@ -76,6 +76,9 @@ Analysis) tools.
 
 ## How to Build and Install
 
+Get the source code with `git clone`. The source archives on the release pages do not contain
+[WjCryptLib](https://github.com/WaterJuice/WjCryptLib), which is needed to build **ESSTRA Core**.
+
 Before you build the GCC plugin, you have to install a package on your system.
 For Debian/Ubuntu, check the version of GCC first:
 
