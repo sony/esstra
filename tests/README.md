@@ -89,6 +89,26 @@ tests/test_util_update.py::test_update_with_backup_overwrite PASSED             
 
 ```
 
+### Run tests in a container
+
+If you do not want to install the required packages on your machine, run all tests in a disposable container.
+Run the following commands from the top directory:
+
+```sh
+esstra$ git submodule update --init
+esstra$ docker run --rm -v "$PWD:/esstra:ro" ubuntu:24.04 /esstra/tests/run-in-container.sh
+```
+
+The script installs the required packages in the container, and runs the tests on a copy of the source tree.
+Your source tree is not modified.
+
+By default, the tests use the default version of GCC in the container image.
+To use another version, pass its major version to the script:
+
+```sh
+esstra$ docker run --rm -v "$PWD:/esstra:ro" ubuntu:24.04 /esstra/tests/run-in-container.sh 14
+```
+
 ### Run individual tests
 
 Tests for a single subcommand can be executed in two ways:
