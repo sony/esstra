@@ -194,6 +194,8 @@ The following test cases are included for `esstra shrink`:
 1. Handling of non-existent files
 1. Shrink on binary without esstra metadata
 1. Error handling with ignore-errors option
+1. Shrink on binary with metadata of different releases of ESSTRA Core
+1. Shrink on binary with metadata of different data formats or tools
 
 
 #### Esstra update

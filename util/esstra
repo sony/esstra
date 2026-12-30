@@ -80,6 +80,7 @@ msg = Message()
 
 class MetadataHandler:
     KEY_HEADERS = 'Headers'
+    KEY_TOOL_VERSION = 'ToolVersion'
     KEY_DATA_FORMAT_VERSION = 'DataFormatVersion'
     KEY_BINARY_FILE = 'BinaryFile'
     KEY_INPUT_FILE_NAME = 'InputFileName'
@@ -343,6 +344,10 @@ class MetadataHandler:
         yaml_docs = list(yaml.safe_load_all(yaml_lines))
         return yaml_docs
 
+    @staticmethod
+    def __version_key(version):
+        return [int(number) for number in re.findall(r'\d+', str(version))]
+
     @classmethod
     def __shrink_parsed_data(cls, docs, binary_path):
         headers = {}
@@ -357,6 +362,11 @@ class MetadataHandler:
                 if key == cls.KEY_INPUT_FILE_NAME:
                     headers.setdefault(cls.KEY_INPUT_FILE_NAMES, [])
                     headers[cls.KEY_INPUT_FILE_NAMES].append(value)
+                elif key == cls.KEY_TOOL_VERSION:
+                    # objects built with different releases can be linked
+                    # together; keep the oldest one
+                    headers[key] = min(headers.get(key, value), value,
+                                       key=cls.__version_key)
                 elif headers.setdefault(key, value) != value:
                     errors += 1
                     msg.error(f'* header value mismatch: {key!r}:{value!r} '
@@ -367,8 +377,7 @@ class MetadataHandler:
                 if key == cls.KEY_DATA_FORMAT_VERSION and \
                    value not in ACCEPTABLE_DATA_FORMAT_VERSION:
                     errors += 1
-                    msg.error('* cannot accept DataFormatVersion: '
-                              f'{headers[cls.KEY_DATA_FORMAT_VERSION]!r}')
+                    msg.error(f'* cannot accept DataFormatVersion: {value!r}')
 
             if errors:
                 raise RuntimeError('some errors occur when parsing headers')
