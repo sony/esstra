@@ -127,6 +127,7 @@ Tests for a single subcommand can be executed in two ways:
 The following test cases are included for Makefiles:
 
 1. `make` fails if one of the components cannot be built
+1. ESSTRA Core rebuilt when GCC has changed
 
 ### Esstra Core
 

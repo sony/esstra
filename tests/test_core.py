@@ -562,7 +562,7 @@ def test_incompatible_gcc_rejected(build_core_with_header, source_tree,
     assert returncode != 0
     assert re.search(f'version mismatch: built for {gcc}, running on {gcc}\n',
                      stderr)
-    assert 'rebuild ESSTRA with the running GCC' in stderr
+    assert 'see "After Updating GCC" in README.md of ESSTRA' in stderr
     assert not (source_tree / 'main.o').exists()
 
 

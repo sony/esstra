@@ -16,7 +16,8 @@ def source_copy(tmp_path):
     shutil.copy(ESSTRA_ROOT / 'Makefile', root)
     for name in ('core', 'link', 'util', 'third-party'):
         shutil.copytree(ESSTRA_ROOT / name, root / name,
-                        ignore=shutil.ignore_patterns('*.so', '.git'))
+                        ignore=shutil.ignore_patterns('*.so', '.git',
+                                                      '.built-with'))
     return root
 
 
@@ -40,3 +41,29 @@ def test_make_fails_if_component_fails(source_copy, name):
         assert returncode != 0
         assert 'broken' in stderr
     assert not installed.exists()
+
+
+@pytest.mark.build_test(serial='02')
+def test_core_rebuilt_after_gcc_update(source_copy, tmp_path):
+    '''Test to verify that ESSTRA Core is rebuilt when GCC has changed
+
+    Test Steps:
+        1) Build ESSTRA Core twice
+        2) Build it again with g++ that reports another version
+
+    Expected Behaviour:
+        ESSTRA Core is not rebuilt in the second build, but is rebuilt when
+        the version changes
+    '''
+    gcc = tmp_path / 'g++-other'
+    gcc.write_text('#!/bin/sh\n'
+                   '[ "$*" = -v ] && exec echo "gcc version 0.0.1"\n'
+                   'exec g++ "$@"\n')
+    gcc.chmod(0o755)
+
+    rebuilt = []
+    for options in ('', '', f'CXX={gcc}', f'CXX={gcc}', ''):
+        stdout, _, _ = run_command(f'make -C {source_copy}/core {options}',
+                                   step_name="Building", fail_on_error=True)
+        rebuilt.append('-shared' in stdout)
+    assert rebuilt == [True, False, True, False, True]

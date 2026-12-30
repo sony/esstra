@@ -470,7 +470,7 @@ plugin_init(struct plugin_name_args* plugin_info,
     if (!is_compatible_gcc()) {
         message(L_ERROR, "initialization failed: version mismatch: built for GCC %s, running on GCC %s",
                 describe_gcc(&gcc_version).c_str(), describe_gcc(version).c_str());
-        message(L_ERROR, "rebuild ESSTRA with the running GCC");
+        message(L_ERROR, "see \"After Updating GCC\" in README.md of ESSTRA");
         return 1;
     }
 
