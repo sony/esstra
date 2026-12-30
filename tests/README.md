@@ -181,6 +181,7 @@ The following test cases are included for `esstra show`:
 1. Display of binary without esstra metadata
 1. Debug mode testing
 1. Error handling with ignore-errors option
+1. Exit status when failed and successful files are mixed
 
 #### Esstra shrink
 

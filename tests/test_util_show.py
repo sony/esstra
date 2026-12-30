@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright 2024-2025 Sony Group Corporation
+# SPDX-FileCopyrightText: Copyright 2024-2026 Sony Group Corporation
 # SPDX-License-Identifier: MIT
 
 import pytest
@@ -10,6 +10,7 @@ TEST_DIR = 'test_binaries'
 ESSTRA_UTIL = 'util/esstra'
 
 
+@pytest.mark.show_test(serial="09")
 @pytest.mark.parametrize('missing_first', [True, False])
 @pytest.mark.parametrize('ignore_errors', [True, False])
 def test_show_mixed_success_and_failure(setup_test_files, missing_first, ignore_errors):
