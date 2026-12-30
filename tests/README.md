@@ -129,6 +129,7 @@ The following test cases are included for Makefiles:
 1. `make` fails if one of the components cannot be built
 1. ESSTRA Core rebuilt when GCC has changed
 1. `CPPFLAGS` and `LDFLAGS` in the environment used for both plugins
+1. Same version in all components
 
 ### Esstra Core
 

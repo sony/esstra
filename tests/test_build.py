@@ -91,3 +91,21 @@ def test_build_flags_used(source_copy):
             fail_on_error=True)
         assert 'cppflags_used' in stdout
         assert 'BIND_NOW' in stdout
+
+
+@pytest.mark.build_test(serial='04')
+def test_same_version_in_all_components():
+    '''Test to verify that all components have the same version
+
+    Test Steps:
+        1) Run `esstra --version`
+        2) Look for the version in the source files of both plugins
+
+    Expected Behaviour:
+        The versions are the same
+    '''
+    stdout, _, _ = run_command('util/esstra --version', fail_on_error=True)
+    version = stdout.split()[-1]
+    for name in ('core/esstracore.cpp', 'link/esstralink.c'):
+        assert (f'tool_version = "{version}";'
+                in (ESSTRA_ROOT / name).read_text())
