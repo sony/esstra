@@ -141,6 +141,9 @@ The following test cases are included for Esstra Core:
 1. Binary identical to the one built without ESSTRA except for the metadata
 1. Messages displayed by the `verbose`, `debug`, and `silent` options
 1. Invalid options rejected, with the reason displayed unless muted by `silent`
+1. Metadata embedded correctly after an update of the GCC package
+1. GCC with a different layout of the internal data rejected
+1. Source code read from the standard input
 
 ### Esstra Link
 

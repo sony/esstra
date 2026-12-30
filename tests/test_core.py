@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: MIT
 
 import hashlib
+import re
+import shutil
 
 import pytest
 import yaml
 from pathlib import Path
 
-from conftest import list_files, read_metadata, run_command
+from conftest import (ESSTRA_FILE_NAME, ESSTRA_ROOT, list_files, read_metadata,
+                      run_command)
 
 ESSTRA_SECTION_NAME = '.esstra'
 ESSTRA_EXTRACTED_DATA_FILE = 'extracted_info.txt'
@@ -450,3 +453,134 @@ def test_core_invalid_options(source_tree, get_esstra_so_link_paths,
         assert '[ESSTRA Core]' not in stderr
     else:
         assert expected in stderr
+
+
+def swap_fields(text):
+    '''Swap the positions of main_input_basename and main_input_filename'''
+    return (text.replace('x_main_input_basename;', 'x_swapped;')
+                .replace('x_main_input_filename;', 'x_main_input_basename;')
+                .replace('x_swapped;', 'x_main_input_filename;'))
+
+
+@pytest.fixture
+def build_core_with_header(tmp_path):
+    '''Return a function to build ESSTRA Core with a modified GCC header
+
+    This simulates a plugin built for another build of GCC, without
+    installing it.
+    '''
+    def build(header, modify):
+        stdout, _, _ = run_command('g++ -print-file-name=plugin',
+                                   fail_on_error=True)
+        plugin_dir = tmp_path / 'plugin'
+        shutil.copytree(stdout.strip(), plugin_dir)
+        path = plugin_dir / 'include' / header
+        original = path.read_text()
+        modified = modify(original)
+        assert modified != original
+        path.chmod(0o644)
+        path.write_text(modified)
+
+        for name in ('core', 'third-party'):
+            shutil.copytree(ESSTRA_ROOT / name, tmp_path / name,
+                            ignore=shutil.ignore_patterns('*.so', '.git'))
+        run_command(f'make -C {tmp_path}/core PLUGIN_INCLUDE_DIR={plugin_dir}',
+                    step_name="Building ESSTRA Core", fail_on_error=True)
+        return tmp_path / 'core' / ESSTRA_FILE_NAME
+
+    return build
+
+
+@pytest.mark.core_test(serial='16')
+def test_works_after_gcc_package_update(build_core_with_header, source_tree,
+                                        get_esstra_so_link_paths, tmp_path):
+    '''Test to verify that ESSTRA Core works after a GCC package update
+
+    Test Steps:
+        1) Build ESSTRA Core for GCC with a different version string, date,
+           and configuration
+        2) Compile the same file with it and with the normal one
+        3) Compare the metadata
+
+    Expected Behaviour:
+        The metadata are the same
+    '''
+    def change_version(text):
+        return (re.sub(r'(basever\[\] = )"[^"]*"', r'\1"0.0.1"', text)
+                .replace('datestamp[] = "', 'datestamp[] = "1')
+                .replace('configuration_arguments}', '"--target=other"}'))
+
+    updated = build_core_with_header('plugin-version.h', change_version)
+    core, _ = get_esstra_so_link_paths
+    for name, plugin in (('normal', core), ('updated', updated)):
+        run_command(f'cd {source_tree} && '
+                    f'gcc -fplugin={plugin} -c main.c -o {name}.o',
+                    step_name=f"Compiling with {name}", fail_on_error=True)
+    assert (read_metadata(source_tree / 'updated.o', tmp_path)
+            == read_metadata(source_tree / 'normal.o', tmp_path))
+
+
+@pytest.mark.core_test(serial='17')
+@pytest.mark.parametrize('source, header, modify', [
+    pytest.param('main.c', 'options.h',
+                 lambda text: text.replace('  const char * x_aux_base_name;\n',
+                                           '', 1),
+                 id='field-removed'),
+    pytest.param('$PWD/main.c', 'options.h',
+                 lambda text: text.replace('  const char * x_main_input_',
+                                           '  const char * x_added;\n'
+                                           '  const char * x_main_input_', 1),
+                 id='field-shifted'),
+    pytest.param('$PWD/main.c', 'options.h', swap_fields, id='fields-swapped'),
+    pytest.param('main.c', 'plugin.def',
+                 lambda text: text.replace('DEFEVENT (PLUGIN_INCLUDE_FILE)',
+                                           'DEFEVENT (PLUGIN_ADDED)\n'
+                                           'DEFEVENT (PLUGIN_INCLUDE_FILE)'),
+                 id='event-added'),
+])
+def test_incompatible_gcc_rejected(build_core_with_header, source_tree,
+                                   source, header, modify):
+    '''Test to verify that ESSTRA Core rejects GCC it cannot read correctly
+
+    Test Steps:
+        1) Build ESSTRA Core for GCC with a different layout of the options
+           or different numbers of the plugin events
+        2) Compile a file with it
+
+    Expected Behaviour:
+        The compilation fails and the versions of GCC are reported, instead of
+        embedding wrong metadata
+    '''
+    plugin = build_core_with_header(header, modify)
+    _, stderr, returncode = run_command(
+        f'cd {source_tree} && gcc -fplugin={plugin} -c {source}')
+    stdout, version_info, _ = run_command('gcc -dumpfullversion && gcc -v',
+                                          fail_on_error=True)
+    target = re.search(r'--target=(\S+)', version_info)
+    gcc = (rf'GCC {re.escape(stdout.strip())} \d+'
+           + (re.escape(f' ({target[1]})') if target else ''))
+    assert returncode != 0
+    assert re.search(f'version mismatch: built for {gcc}, running on {gcc}\n',
+                     stderr)
+    assert 'rebuild ESSTRA with the running GCC' in stderr
+    assert not (source_tree / 'main.o').exists()
+
+
+@pytest.mark.core_test(serial='18')
+def test_source_from_stdin(source_tree, get_esstra_so_link_paths, tmp_path):
+    '''Test to verify that source code is read from the standard input
+
+    Test Steps:
+        1) Compile source code given from the standard input with `gcc`, and
+           with the compiler proper without any file name
+
+    Expected Behaviour:
+        Both succeed, and the input file name is "<stdin>"
+    '''
+    core, _ = get_esstra_so_link_paths
+    for command in ('gcc -xc -S -', '$(gcc -print-prog-name=cc1) -quiet'):
+        run_command(f'cd {source_tree} && echo "int a;" | '
+                    f'{command} -fplugin={core} -o a.s && gcc -c a.s',
+                    step_name="Compiling", fail_on_error=True)
+        metadata = read_metadata(source_tree / 'a.o', tmp_path)
+        assert metadata[0]['Headers']['InputFileName'] == '<stdin>'

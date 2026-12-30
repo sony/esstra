@@ -419,13 +419,58 @@ parse_file_prefix_map_option(const char* arg) {
 }
 
 /*
+ * check that this plugin reads the running GCC correctly
+ *
+ * The plugin depends on two things which are fixed when it is built: the numbers
+ * of the plugin events and the position of main_input_filename in global_options.
+ * Check them directly instead of comparing versions, because a package update of
+ * GCC changes its version strings without changing either of them.
+ * main_input_basename sits next to main_input_filename and has the same value
+ * for a file name without a directory, so check both to detect a shift by one.
+ */
+static bool
+is_compatible_gcc() {
+    if (get_named_event_id("PLUGIN_INCLUDE_FILE", NO_INSERT) != PLUGIN_INCLUDE_FILE ||
+        get_named_event_id("PLUGIN_FINISH_UNIT", NO_INSERT) != PLUGIN_FINISH_UNIT) {
+        return false;
+    }
+    if (num_in_fnames == 0) {
+        // cc1 reads the standard input
+        return main_input_filename == nullptr && main_input_basename == nullptr;
+    }
+    if (main_input_filename != in_fnames[0]) {
+        return false;
+    }
+    const char* slash = strrchr(in_fnames[0], '/');
+    return main_input_basename == (slash ? slash + 1 : in_fnames[0]);
+}
+
+/*
+ * describe GCC with its version, date, and target
+ */
+static string
+describe_gcc(const struct plugin_gcc_version* version) {
+    const string args(version->configuration_arguments);
+    const string key("--target=");
+    const size_t pos = args.find(key);
+    string target;
+    if (pos != string::npos) {
+        const size_t from = pos + key.size();
+        target = " (" + args.substr(from, args.find(' ', from) - from) + ")";
+    }
+    return string(version->basever) + " " + version->datestamp + target;
+}
+
+/*
  * initialization
  */
 int
 plugin_init(struct plugin_name_args* plugin_info,
             struct plugin_gcc_version* version) {
-    if (!plugin_default_version_check(version, &gcc_version)) {
-        message(L_ERROR, "initialization failed: version mismatch");
+    if (!is_compatible_gcc()) {
+        message(L_ERROR, "initialization failed: version mismatch: built for GCC %s, running on GCC %s",
+                describe_gcc(&gcc_version).c_str(), describe_gcc(version).c_str());
+        message(L_ERROR, "rebuild ESSTRA with the running GCC");
         return 1;
     }
 
