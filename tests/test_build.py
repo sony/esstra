@@ -67,3 +67,27 @@ def test_core_rebuilt_after_gcc_update(source_copy, tmp_path):
                                    step_name="Building", fail_on_error=True)
         rebuilt.append('-shared' in stdout)
     assert rebuilt == [True, False, True, False, True]
+
+
+@pytest.mark.build_test(serial='03')
+def test_build_flags_used(source_copy):
+    '''Test to verify that build flags in the environment are used
+
+    Test Steps:
+        1) Build ESSTRA with CPPFLAGS and LDFLAGS set in the environment
+        2) Check both plugins
+
+    Expected Behaviour:
+        Both flags take effect in both plugins
+    '''
+    header = source_copy / 'flag.h'
+    header.write_text('__attribute__((used)) static int cppflags_used;\n')
+    run_command(f'CPPFLAGS="-include {header}" LDFLAGS=-Wl,-z,now '
+                f'make -C {source_copy}',
+                step_name="Building", fail_on_error=True)
+    for name in ('core/esstracore.so', 'link/esstralink.so'):
+        stdout, _, _ = run_command(
+            f'cd {source_copy} && nm {name} && readelf -d {name}',
+            fail_on_error=True)
+        assert 'cppflags_used' in stdout
+        assert 'BIND_NOW' in stdout

@@ -13,7 +13,7 @@ ESSTRALINK := esstralink.so
 all: $(ESSTRALINK)
 
 $(ESSTRALINK): $(ESSTRALINK_SRC)
-	$(CC) -shared $(CFLAGS) $^ -o $@
+	$(CC) -shared $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) $^ -o $@
 
 clean:
 	rm -f *.so
