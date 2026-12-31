@@ -36,12 +36,12 @@ Send us your pull requests! For those just getting started, GitHub has a [how to
 - Keep API compatibility in mind when you change code in core functionality. Any non-backward-compatible public API changes will require a major version increment.
 - Include a license header at the top of all new files.
 - Please avoid including unrelated commits and changes in your PR branch.
-- Before submitting a PR, test locally. Run formatting checks and unit tests on your development machine. See [the build instructions](README.md#how-to-build-and-install) for details.
+- Before submitting a PR, test locally. See [the instructions for running the tests](tests/README.md) for details. You can also run them in a container, without installing anything on your development machine.
 - Send a PR and work with us until it is merged. Contributions may need some modifications, so a few rounds of review and fixing may be necessary.
 - For quick merging, the contribution should be short, and concentrated on a single feature or topic. The larger the contribution is, the longer it takes to review and merge.
 - Include as much context as possible: What problem does your PR solve, how does it solve it, and why is it important?
 
-Our team members will review your PR, and once it is approved and passes continuous integration checks it will be ready to merge.
+The tests run on GitHub for your PR. If this is your first PR, they start after one of our team members approves the run. Our team members will review your PR, and once it is approved and passes the tests it will be ready to merge.
 
 Bear in mind that when you contribute a new feature, the maintenance burden is transferred to our team. This means that the benefit of the contribution must be compared against the cost of maintaining the feature.
 

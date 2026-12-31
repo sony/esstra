@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+# SPDX-License-Identifier: MIT
+
+# Run the tests with the latest GCC packages in Debian unstable, to find
+# problems before they reach users of the esstra package.
+
+name: Tests on Debian sid
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: GCC (${{ matrix.gcc || 'default' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        gcc: ['', newest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: >
+          docker run --rm -v "$PWD:/esstra:ro" debian:sid
+          /esstra/tests/run-in-container.sh ${{ matrix.gcc }}

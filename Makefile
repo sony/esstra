@@ -23,7 +23,7 @@ SPECFILE := $(shell dirname `gcc -print-libgcc-file-name`)/specs
 
 all clean:
 	@for dir in $(SUBDIRS); do \
-		$(MAKE) -C $$dir PREFIX=$(PREFIX) $@; \
+		$(MAKE) -C $$dir PREFIX=$(PREFIX) $@ || exit 1; \
 	done
 
 install: all

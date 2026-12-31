@@ -76,6 +76,9 @@ Analysis) tools.
 
 ## How to Build and Install
 
+Get the source code with `git clone`. The source archives on the release pages do not contain
+[WjCryptLib](https://github.com/WaterJuice/WjCryptLib), which is needed to build **ESSTRA Core**.
+
 Before you build the GCC plugin, you have to install a package on your system.
 For Debian/Ubuntu, check the version of GCC first:
 
@@ -328,6 +331,25 @@ $ sudo make uninstall-specs
 > `make install-specs` and `make uninstall-specs` commands will overwrite and delete a spec
 > file **regardless of whether you already have your own spec file**.  So, if you have your own
 > spec file, please refrain from using these commands and edit the spec file manually instead.
+
+## After Updating GCC
+
+If you have installed the spec file, or if the major version of GCC has changed, run the
+following commands after the GCC package is updated. When the major version has changed,
+install the matching `gcc-<gcc-major-version>-plugin-dev` package first.
+
+```sh
+$ sudo make uninstall-specs
+$ make
+$ sudo make install
+$ sudo make install-specs    # only if you use the spec file
+```
+
+The spec file contains a copy of the settings of GCC at the time of installation, so GCC
+keeps using the old settings until you install the spec file again.
+
+When the major version has changed, `make uninstall-specs` reports that the spec file is not
+found, because the one you installed belongs to the old version. This is not a problem.
 
 ## How to Uninstall
 

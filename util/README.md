@@ -232,6 +232,9 @@ the final binary.
 To address this, **ESSTRA Utility** provides the shrink command, which removes redundant
 metadata and reduces binary size.
 
+When a binary contains metadata embedded by different releases of **ESSTRA Core**,
+`ToolVersion` in the shrunk metadata is the oldest one among them.
+
 ## Common Options
 
 The following options are common to all commands:

@@ -18,15 +18,23 @@ WJCRYPTLIB_FILES := \
 ESSTRACORE_SRC += $(WJCRYPTLIB_FILES)
 CXXFLAGS += -I $(WJCRYPTLIB_DIR)
 
-.PHONY: all clean
+.PHONY: all clean compiler-changed
 
 all: $(ESSTRACORE)
+
+# rebuild the plugin when the compiler is not the one it was built with
+BUILT_WITH := .built-with
+GCC_ID := $(shell LC_ALL=C $(CXX) -v 2>&1 | grep -E '^(Target|Configured with|gcc version)' | cksum)
+ifneq ($(GCC_ID),$(shell cat $(BUILT_WITH) 2>/dev/null))
+$(ESSTRACORE): compiler-changed
+endif
 
 $(WJCRYPTLIB_FILES):
 	(cd $(THIRD_PARTY_DIR) && git submodule init && git submodule update)
 
 $(ESSTRACORE): $(ESSTRACORE_SRC)
-	$(CXX) -shared $(CXXFLAGS) $(CPPFLAGS) $(LDFLAGS) $^ -o $@
+	$(CXX) -shared $(CXXFLAGS) $(CPPFLAGS) $(LDFLAGS) $(ESSTRACORE_SRC) -o $@
+	@rm -f $(BUILT_WITH) && echo "$(GCC_ID)" > $(BUILT_WITH)
 
 clean:
-	rm -f *.so
+	rm -f *.so $(BUILT_WITH)

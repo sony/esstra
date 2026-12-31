@@ -1,9 +1,17 @@
-import pytest
-import subprocess
+# SPDX-FileCopyrightText: Copyright 2024-2026 Sony Group Corporation
+# SPDX-License-Identifier: MIT
+
+import os
+import shlex
 import shutil
+import subprocess
+
+import pytest
+import yaml
 
 from pathlib import Path
 
+ESSTRA_ROOT = Path(__file__).resolve().parent.parent
 TEST_DIR = 'test_binaries'
 ESSTRA_FILE_NAME = 'esstracore.so'
 ESSTRA_LINK_NAME = 'esstralink.so'
@@ -38,21 +46,15 @@ def run_command(cmd, step_name=None, fail_on_error=False):
 
 
 @pytest.fixture(scope='session')
-def get_esstra_so_link_paths():
+def get_esstra_so_link_paths(test_initial_setup):
     '''Fetch esstra installed path'''
-    cmd = """
-    CXX=$(which g++) &&
-    GCC_ARCH=$($CXX -dumpmachine) &&
-    GCC_MAJOR_VERSION=$($CXX -dumpversion) &&
-    PREFIX='/usr/local' &&
-    INSTALLDIR="${PREFIX}/lib/gcc/${GCC_ARCH}/${GCC_MAJOR_VERSION}/plugin" &&
-    echo $INSTALLDIR
-    """
-    stdout, _, _ = run_command(cmd,
+    stdout, _, _ = run_command('g++ -dumpmachine && g++ -dumpversion',
                                step_name="Fetching ESSTRA install directory",
                                fail_on_error=True)
+    gcc_arch, gcc_major_version = stdout.split()
 
-    install_dir = Path(stdout.strip())
+    install_dir = (test_initial_setup / 'lib' / 'gcc' / gcc_arch
+                   / gcc_major_version / 'plugin')
     installed_file = install_dir / ESSTRA_FILE_NAME
     installed_link = install_dir / ESSTRA_LINK_NAME
 
@@ -91,37 +93,95 @@ def compile_without_plugin(source_file, output_file, fail_on_error=False):
     return run_command(cmd)
 
 
+def read_metadata(binary, work_dir):
+    '''Return the metadata documents embedded in a binary.
+
+    The section is dumped with objcopy from a copy of the binary, so the
+    result does not depend on ESSTRA Utility and the binary is not modified.
+    '''
+    copied = work_dir / 'read_metadata.bin'
+    dumped = work_dir / 'read_metadata.yaml'
+    shutil.copy(binary, copied)
+    run_command(f'objcopy --dump-section .esstra={dumped} {copied}',
+                step_name=f"Dumping metadata of {binary}",
+                fail_on_error=True)
+    return list(yaml.safe_load_all(dumped.read_text()))
+
+
+def list_files(documents):
+    '''Return (directory, file name, SHA1) of all files in the documents.'''
+    return [(entry['Directory'], info['File'], info['SHA1'])
+            for document in documents
+            for entry in document['SourceFiles']
+            for info in entry['Files']]
+
+
 @pytest.fixture
-def compile_fresh():
-    '''Returns a function to compile fresh binaries'''
-    def _compile(source_file, output_file, use_plugin=False,
-                 esstra_paths=None):
-        if use_plugin and esstra_paths:
-            return compile_with_plugin(esstra_paths, source_file,
-                                       output_file, fail_on_error=True)
-        else:
-            return compile_without_plugin(source_file, output_file,
-                                          fail_on_error=True)
-    return _compile
+def source_tree(tmp_path):
+    '''Create a small project whose headers are easy to mix up
+
+    'inc/util.h' and 'sub/util.h' have the same name but different contents.
+    'inc/one.h' and 'sub/two.h' have different names but the same contents.
+    '''
+    root = tmp_path / 'src'
+    sources = {
+        'inc/util.h': 'static inline int f1(void) { return 1; }\n',
+        'sub/util.h': 'static inline int f2(void) { return 2; }\n',
+        'inc/one.h': '#define SAME 1\n',
+        'sub/two.h': '#define SAME 1\n',
+        'main.c': ('#include <stdio.h>\n'
+                   '#include "inc/util.h"\n'
+                   '#include "sub/util.h"\n'
+                   '#include "inc/one.h"\n'
+                   '#include "sub/two.h"\n'
+                   'int g(void);\n'
+                   'int main(void) {\n'
+                   '    printf("%d\\n", f1() + f2() + g());\n'
+                   '    return 0;\n'
+                   '}\n'),
+        'helper.c': ('#include "inc/util.h"\n'
+                     'int g(void) { return f1(); }\n'),
+    }
+    for name, content in sources.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    return root
 
 
 @pytest.fixture(scope='session', autouse=True)
-def test_initial_setup():
-    '''Prepare a clean envionment by removing and reinstalling files'''
-    # Remove built esstra.so and it's installation
-    clean_cmd = ('make clean && sudo make uninstall')
-    build_cmd = 'make && sudo make install'
-    run_command(clean_cmd, step_name="Initial cleanup",
-                fail_on_error=True)
-    run_command(build_cmd, step_name="Build/install",
-                fail_on_error=True)
+def test_initial_setup(tmp_path_factory):
+    '''Build ESSTRA and install it into a temporary directory'''
+    prefix = tmp_path_factory.mktemp('esstra')
+    bin_dir = prefix / 'bin'
+    bin_dir.mkdir()
 
-    # Yield to allow tests to run
-    yield
-
-    # Clean the environment again after all tests have run
-    run_command(clean_cmd, step_name="Final cleanup",
+    # Ignore the spec file that may enable the ESSTRA already installed
+    specs = prefix / 'default.specs'
+    run_command(f'gcc -dumpspecs > {specs}', step_name="Dumping specs",
                 fail_on_error=True)
+    for name in ('gcc', 'g++'):
+        path = shutil.which(name)
+        assert path, f'{name} not found'
+        compiler = shlex.quote(path)
+        wrapper = bin_dir / name
+        wrapper.write_text(f'#!/bin/sh\nexec {compiler} -specs={specs} "$@"\n')
+        wrapper.chmod(0o755)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(ESSTRA_ROOT)
+        patch.setenv('PATH', f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+        patch.delenv('DESTDIR', raising=False)
+
+        run_command('make clean', step_name="Initial cleanup",
+                    fail_on_error=True)
+        run_command(f'make && make install PREFIX={prefix}',
+                    step_name="Build/install", fail_on_error=True)
+
+        yield prefix
+
+        run_command('make clean', step_name="Final cleanup",
+                    fail_on_error=True)
 
 
 @pytest.fixture(scope='module')

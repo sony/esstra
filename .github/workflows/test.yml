@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+# SPDX-License-Identifier: MIT
+
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'release/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: GCC ${{ matrix.gcc }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
+        gcc: [11, 12, 13, 14, 15, 16]
+        include:
+          - {gcc: 11, image: 'ubuntu:22.04'}
+          - {gcc: 12, image: 'ubuntu:22.04'}
+          - {gcc: 13, image: 'ubuntu:24.04'}
+          - {gcc: 14, image: 'ubuntu:24.04'}
+          - {gcc: 15, image: 'ubuntu:26.04'}
+          - {gcc: 16, image: 'ubuntu:26.04'}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: >
+          docker run --rm -v "$PWD:/esstra:ro" ${{ matrix.image }}
+          /esstra/tests/run-in-container.sh ${{ matrix.gcc }}
