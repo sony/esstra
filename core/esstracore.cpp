@@ -181,7 +181,10 @@ substitute_path_prefix(const string& path)
     for (const auto& [subst_from, subst_to] : subst_rule) {
         message(L_DEBUG, "subst: '%s' => '%s'", subst_from.c_str(), subst_to.c_str());
         if (path.size() >= subst_from.size() &&
-            path.compare(0, subst_from.size(), subst_from) == 0) {
+            path.compare(0, subst_from.size(), subst_from) == 0 &&
+            // match whole directory names only: "/a/b" is not a prefix of "/a/bc"
+            (path.size() == subst_from.size() || path[subst_from.size()] == '/' ||
+             (!subst_from.empty() && subst_from.back() == '/'))) {
             string subst_rest(path.substr(subst_from.size()));
             if (subst_rest[0] == '/') {
                 message(L_DEBUG, "eliminate heading '/' from '%s'", subst_rest.c_str());

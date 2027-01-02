@@ -218,7 +218,9 @@ class MetadataHandler:
     def relativize_paths_by_rule(self, rule):
         def substitute_path_prefix(dirname, rule):
             for path_from, path_to in normalized_rule.items():
-                if dirname.startswith(path_from):
+                # match whole directory names only: '/a/b' is not a prefix of '/a/bc'
+                if dirname == path_from or \
+                   dirname.startswith(path_from.rstrip('/') + '/'):
                     msg.debug(f'* substitute {path_from!r} to {path_to!r} in {dirname!r}')
                     return dirname.replace(path_from, path_to, 1)
             else:

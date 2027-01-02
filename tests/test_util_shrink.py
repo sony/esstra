@@ -293,3 +293,30 @@ def test_shrink_mixed_formats_rejected(make_mixed_object, mixed, message):
     assert returncode != 0
     assert message in stderr
     assert path.read_bytes() == original
+
+
+@pytest.mark.shrink_test(serial="12")
+def test_shrink_file_prefix_map_partial_name(source_tree,
+                                             get_esstra_so_link_paths):
+    '''Verify that `--file-prefix-map` matches whole directory names
+
+    Command:
+        $ python3 esstra.py shrink --file-prefix-map=<source tree>/in:/x binary
+        $ python3 esstra.py show binary
+
+    Expected Behavior:
+        The directory 'inc' is not replaced.
+    '''
+    core, _ = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && gcc -fplugin={core} -c main.c -o main.o',
+                step_name="Compiling", fail_on_error=True)
+
+    binary = source_tree / 'main.o'
+    cmd = (f'{ESSTRA_UTIL} shrink --file-prefix-map={source_tree}/in:/x '
+           f'{binary} && {ESSTRA_UTIL} show {binary}')
+    stdout, stderr, return_code = run_command(cmd)
+    assert return_code == 0, stderr
+    document = yaml.safe_load(stdout)
+    directories = str(document)
+    assert f'{source_tree}/inc' in directories
+    assert '/x' not in directories

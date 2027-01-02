@@ -312,6 +312,55 @@ def test_core_file_prefix_map(source_tree, get_esstra_so_link_paths,
         for directory, name, sha1 in plain]
 
 
+@pytest.mark.core_test(serial='11')
+def test_core_file_prefix_map_partial_name(source_tree,
+                                           get_esstra_so_link_paths, tmp_path):
+    '''Test to verify that `file-prefix-map` matches whole directory names
+
+    Test Steps:
+        1) Compile with a rule whose prefix ends in the middle of the name of
+           the directory 'inc'
+        2) Check the recorded directories
+
+    Expected Behaviour:
+        The directory 'inc' is not replaced
+    '''
+    core, _ = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && gcc -fplugin={core} '
+                f'-fplugin-arg-esstracore-file-prefix-map={source_tree}/in:/x '
+                '-c main.c -o main.o',
+                step_name="Compiling", fail_on_error=True)
+
+    files = list_files(read_metadata(source_tree / 'main.o', tmp_path))
+    directories = {directory for directory, _, _ in files}
+    assert str(source_tree / 'inc') in directories
+    assert not any(directory.startswith('/x') for directory in directories)
+
+
+@pytest.mark.core_test(serial='11')
+def test_core_file_prefix_map_trailing_slash(source_tree,
+                                             get_esstra_so_link_paths,
+                                             tmp_path):
+    '''Test to verify that a prefix ending in `/` still matches
+
+    Test Steps:
+        1) Compile with a rule whose prefix ends in `/`
+        2) Check the recorded directories
+
+    Expected Behaviour:
+        The directory 'inc' is replaced
+    '''
+    core, _ = get_esstra_so_link_paths
+    run_command(f'cd {source_tree} && gcc -fplugin={core} '
+                f'-fplugin-arg-esstracore-file-prefix-map={source_tree}/:/x/ '
+                '-c main.c -o main.o',
+                step_name="Compiling", fail_on_error=True)
+
+    files = list_files(read_metadata(source_tree / 'main.o', tmp_path))
+    directories = {directory for directory, _, _ in files}
+    assert '/x/inc' in directories
+
+
 @pytest.mark.core_test(serial='12')
 def test_core_metadata_format(source_tree, get_esstra_so_link_paths,
                               tmp_path):
